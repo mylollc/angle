@@ -332,6 +332,11 @@ declare_args() {
   angle_enable_renderdoc = angle_enable_vulkan_validation_layers
 }
 
+declare_args() {
+  # Flutter patch: make libdrm optional
+  angle_enable_libdrm = angle_has_build && (is_linux || is_chromeos)
+}
+
 if (!defined(angle_zlib_compression_utils_dir)) {
   angle_zlib_compression_utils_dir = "//third_party/zlib/google"
 }
