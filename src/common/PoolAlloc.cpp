@@ -28,6 +28,12 @@
 #    include <sanitizer/asan_interface.h>
 #endif
 
+// Flutter patch - libcxx requires an override of operator new[](size_t, nothrow_t)
+// if operator new[](size_t) has been overridden and exceptions are disabled.
+void* operator new[](size_t size, const std::nothrow_t&) noexcept {
+  return ::operator new[](size);
+}
+
 namespace angle
 {
 // If we are using guard blocks, we must track each individual allocation.  If we aren't using guard
