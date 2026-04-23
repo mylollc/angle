@@ -203,6 +203,13 @@ egl::Error SurfaceD3D::resetSwapChain(const egl::Display *display)
         return egl::Error(EGL_BAD_ALLOC);
     }
 
+    // Propagate the EGL_GL_COLORSPACE attribute so backends that support HDR
+    // color space tagging (e.g. D3D11) can apply it before the native swap
+    // chain is created. Backends without HDR support see this as a no-op via
+    // the default implementation on SwapChainD3D.
+    mSwapChain->setSwapChainColorSpace(static_cast<EGLint>(
+        mState.attributes.get(EGL_GL_COLORSPACE, EGL_GL_COLORSPACE_LINEAR)));
+
     // This is a bit risky to pass the proxy context here, but it can happen at almost any time.
     DisplayD3D *displayD3D = GetImplAs<DisplayD3D>(display);
     egl::Error error       = resetSwapChain(displayD3D, width, height);

@@ -13,6 +13,7 @@
 #include "libANGLE/renderer/d3d/d3d11/SwapChain11.h"
 
 #include <EGL/eglext.h>
+#include <dxgi1_4.h>
 
 #include "libANGLE/features.h"
 #include "libANGLE/renderer/d3d/DisplayD3D.h"
@@ -96,7 +97,8 @@ SwapChain11::SwapChain11(Renderer11 *renderer,
       mPassThroughRS(),
       mColorRenderTarget(this, renderer, false),
       mDepthStencilRenderTarget(this, renderer, true),
-      mEGLSamples(samples)
+      mEGLSamples(samples),
+      mColorSpace(EGL_GL_COLORSPACE_LINEAR)
 {
     // Check that if present path fast is active then we're using the default orientation
     ASSERT(!mRenderer->presentPathFastEnabled() || orientation == 0);
@@ -657,6 +659,75 @@ EGLint SwapChain11::reset(DisplayD3D *displayD3D,
         if (mRenderer->getRenderer11DeviceCaps().supportsDXGI1_2)
         {
             mSwapChain1 = d3d11::DynamicCastComObject<IDXGISwapChain1>(mSwapChain);
+        }
+
+        // Tag the DXGI swap chain with the EGL colorspace the surface was
+        // created with. Required for HDR presentation: DXGI does not infer
+        // an HDR color space from the swap chain's pixel format alone, so
+        // HDR-capable apps must call IDXGISwapChain3::SetColorSpace1
+        // explicitly (available DXGI 1.4 / Windows 10). Gracefully
+        // skipped on pre-Windows-10 systems or when the target color
+        // space isn't supported for the current swap chain + display.
+        bool needs_colorspace = false;
+        DXGI_COLOR_SPACE_TYPE dxgi_colorspace =
+            DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;  // sentinel
+        switch (mColorSpace)
+        {
+            case EGL_GL_COLORSPACE_SCRGB_LINEAR_EXT:
+                dxgi_colorspace = DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
+                needs_colorspace = true;
+                break;
+            // Note: DXGI does not expose a dedicated "gamma scRGB" type;
+            // EGL_GL_COLORSPACE_SCRGB_EXT callers who want HDR should use
+            // the LINEAR variant. Other EGL colorspaces map to the DXGI
+            // default (sRGB) and need no explicit SetColorSpace1 call.
+            default:
+                break;
+        }
+
+        if (needs_colorspace)
+        {
+            IDXGISwapChain3 *swapChain3 = nullptr;
+            HRESULT qi_hr = mSwapChain->QueryInterface(
+                __uuidof(IDXGISwapChain3),
+                reinterpret_cast<void **>(&swapChain3));
+            if (SUCCEEDED(qi_hr) && swapChain3)
+            {
+                UINT support = 0;
+                HRESULT cs_hr =
+                    swapChain3->CheckColorSpaceSupport(dxgi_colorspace, &support);
+                if (SUCCEEDED(cs_hr) &&
+                    (support &
+                     DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT))
+                {
+                    HRESULT set_hr =
+                        swapChain3->SetColorSpace1(dxgi_colorspace);
+                    if (SUCCEEDED(set_hr))
+                    {
+                        WARN() << "SwapChain11: SetColorSpace1("
+                               << dxgi_colorspace << ") succeeded.";
+                    }
+                    else
+                    {
+                        ERR() << "SwapChain11: SetColorSpace1("
+                              << dxgi_colorspace
+                              << ") failed, " << gl::FmtHR(set_hr);
+                    }
+                }
+                else
+                {
+                    WARN() << "SwapChain11: CheckColorSpaceSupport("
+                           << dxgi_colorspace << ") hr=" << gl::FmtHR(cs_hr)
+                           << " support_flags=0x" << std::hex << support;
+                }
+                swapChain3->Release();
+            }
+            else
+            {
+                WARN() << "SwapChain11: IDXGISwapChain3 unavailable "
+                       << gl::FmtHR(qi_hr)
+                       << "; requested colorspace not applied.";
+            }
         }
 
         ID3D11Texture2D *backbufferTex = nullptr;

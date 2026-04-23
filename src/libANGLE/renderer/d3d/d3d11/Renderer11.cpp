@@ -1417,6 +1417,15 @@ void Renderer11::generateDisplayExtensions(egl::DisplayExtensions *outExtensions
     outExtensions->querySurfacePointer = true;
     outExtensions->windowFixedSize     = true;
 
+    // Enable linear scRGB colorspace tagging for HDR-capable FP16 swap
+    // chains. The EGL_EXT_gl_colorspace_scrgb_linear extension lets an
+    // embedder request EGL_GL_COLORSPACE_SCRGB_LINEAR_EXT on its window
+    // surface; SwapChain11 translates that into an explicit
+    // IDXGISwapChain3::SetColorSpace1 call so Windows treats the
+    // presented values as HDR scRGB rather than using DXGI's format-
+    // derived default.
+    outExtensions->glColorspaceScrgbLinear = true;
+
     // If present path fast is active then the surface orientation extension isn't supported
     outExtensions->surfaceOrientation = !mPresentPathFastEnabled;
 
