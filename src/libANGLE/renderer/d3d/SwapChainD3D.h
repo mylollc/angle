@@ -71,6 +71,12 @@ class SwapChainD3D : angle::NonCopyable
 
     virtual egl::Error getSyncValues(EGLuint64KHR *ust, EGLuint64KHR *msc, EGLuint64KHR *sbc) = 0;
 
+    // Optional hook for the swap-chain backend to pick up the EGL_GL_COLORSPACE
+    // attribute the surface was created with. Backends that support HDR
+    // colorspaces (D3D11) use this to tag the native swap chain; other
+    // backends (D3D9) can leave this as a no-op.
+    virtual void setSwapChainColorSpace(EGLint /*colorspace*/) {}
+
   protected:
     const GLenum mOffscreenRenderTargetFormat;
     const GLenum mDepthBufferFormat;

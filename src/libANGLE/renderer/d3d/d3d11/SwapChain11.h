@@ -62,6 +62,15 @@ class SwapChain11 final : public SwapChainD3D
 
     egl::Error getSyncValues(EGLuint64KHR *ust, EGLuint64KHR *msc, EGLuint64KHR *sbc) override;
 
+    // Store the EGL_GL_COLORSPACE attribute from the surface so that reset()
+    // can tag the DXGI swap chain via IDXGISwapChain3::SetColorSpace1 once
+    // the chain is created. Must be called before reset() (SurfaceD3D does
+    // so during its own createSwapChain flow).
+    void setSwapChainColorSpace(EGLint colorspace) override
+    {
+        mColorSpace = colorspace;
+    }
+
   private:
     void release();
     angle::Result initPassThroughResources(DisplayD3D *displayD3D);
@@ -128,6 +137,11 @@ class SwapChain11 final : public SwapChainD3D
 
     EGLint mEGLSamples;
     LONGLONG mQPCFrequency;
+
+    // EGL colorspace attribute from the creating surface; applied to the
+    // DXGI swap chain inside reset() after the chain is created. Defaults
+    // to LINEAR which is a no-op (no SetColorSpace1 call).
+    EGLint mColorSpace;
 };
 
 }  // namespace rx

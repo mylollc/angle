@@ -10,6 +10,7 @@
 #include "common/unsafe_buffers.h"
 
 #include <EGL/eglext.h>
+#include <dxgi1_4.h>
 
 #include "libANGLE/features.h"
 #include "libANGLE/renderer/d3d/DisplayD3D.h"
@@ -90,7 +91,8 @@ SwapChain11::SwapChain11(Renderer11 *renderer,
       mPassThroughRS(),
       mColorRenderTarget(this, renderer, false),
       mDepthStencilRenderTarget(this, renderer, true),
-      mEGLSamples(samples)
+      mEGLSamples(samples),
+      mColorSpace(EGL_GL_COLORSPACE_LINEAR)
 {
     // Check that if present path fast is active then we're using the default orientation
     ASSERT(!mRenderer->presentPathFastEnabled() || orientation == 0);
@@ -647,6 +649,24 @@ EGLint SwapChain11::reset(DisplayD3D *displayD3D,
         }
 
         mSwapChain1 = angle::DynamicCastComObject<IDXGISwapChain1>(mSwapChain.Get());
+
+        // Set the transfer function once per new swap chain, never on Present.
+        // On older DXGI versions retain the format's default color space.
+        if (mColorSpace == EGL_GL_COLORSPACE_SCRGB_LINEAR_EXT)
+        {
+            auto swapChain3 = angle::DynamicCastComObject<IDXGISwapChain3>(mSwapChain.Get());
+            constexpr auto kScRGB = DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
+            UINT support          = 0;
+            if (swapChain3 && SUCCEEDED(swapChain3->CheckColorSpaceSupport(kScRGB, &support)) &&
+                (support & DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT) != 0)
+            {
+                HRESULT result = swapChain3->SetColorSpace1(kScRGB);
+                if (FAILED(result))
+                {
+                    WARN() << "Could not set scRGB swap chain color space: " << gl::FmtHR(result);
+                }
+            }
+        }
 
         angle::ComPtr<ID3D11Texture2D> backbufferTexture;
         hr = mSwapChain->GetBuffer(0, IID_PPV_ARGS(&backbufferTexture));
